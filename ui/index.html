@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>traffic-calc · 视频流量公式一键分析器</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <h1>traffic-calc</h1>
+        <span class="badge">M3b 实证公式 · R² = 0.9307</span>
+      </div>
+      <p class="subtitle">粘贴 B站 / YouTube（或抖音 / 小红书 / TikTok 模拟）视频链接，一键测算理论流量并诊断实际表现</p>
+    </header>
+
+    <section class="card input-card">
+      <form id="analyzeForm" class="url-bar">
+        <input
+          id="urlInput"
+          type="text"
+          placeholder="粘贴视频链接、分享文案或 BV 号，例如 https://www.bilibili.com/video/BV1yUSEYdEc9"
+          autocomplete="off"
+        />
+        <button id="analyzeBtn" type="submit" class="btn-primary">一键分析</button>
+      </form>
+      <div class="quick-actions">
+        <span class="hint">快捷填入：</span>
+        <button type="button" class="chip" data-url="https://www.bilibili.com/video/BV1yUSEYdEc9">B站出圈示例（还有谁要讲故事）</button>
+        <button type="button" class="chip" data-url="https://www.bilibili.com/video/BV1MaJ96SESa">B站常规示例（中国BOY单人游戏）</button>
+        <button type="button" class="chip" data-url="https://www.youtube.com/watch?v=nM21hVqvhmk">YouTube 示例（MrBeast Gaming）</button>
+        <button type="button" class="chip chip-outline" id="manualModeBtn">纯手动模拟计算</button>
+      </div>
+    </section>
+
+    <div id="statusBanner" class="banner hidden"></div>
+    <div id="warningsBox" class="warnings hidden"></div>
+
+    <main id="resultSection" class="hidden">
+      <!-- Meta Card -->
+      <section class="card meta-card">
+        <img id="coverImg" class="cover hidden" alt="视频封面" referrerpolicy="no-referrer" />
+        <div class="meta-body">
+          <div class="meta-tags">
+            <span id="platformBadge" class="tag tag-blue">Bilibili</span>
+            <span id="trackBadge" class="tag tag-slate">游戏区</span>
+            <span id="tierBadge" class="tag tag-green">达标层级</span>
+            <span id="collabBadge" class="tag tag-purple hidden">检测到联合投稿</span>
+            <span id="viralBadge" class="tag tag-pink hidden">出圈爆款 (V=1)</span>
+          </div>
+          <h2 id="videoTitle" class="video-title">—</h2>
+          <p id="videoAuthor" class="video-meta">—</p>
+        </div>
+      </section>
+
+      <!-- KPI Grid -->
+      <section class="kpi-grid">
+        <div class="card kpi kpi-primary">
+          <div class="kpi-label">最终参考预测播放量</div>
+          <div id="predFinal" class="kpi-value">—</div>
+          <div id="predReach" class="kpi-sub">占平台 MAU —</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">样本外 3× 预期区间</div>
+          <div id="predBand" class="kpi-value kpi-sm">—</div>
+          <div class="kpi-sub">基于 Group CV 实证误差带</div>
+        </div>
+        <div class="card kpi" id="actualCard">
+          <div class="kpi-label">实际播放量 / 表现倍率</div>
+          <div id="actualViews" class="kpi-value kpi-sm">—</div>
+          <div id="actualRatio" class="kpi-sub">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">常规基本盘播放（不含出圈）</div>
+          <div id="predBase" class="kpi-value kpi-sm">—</div>
+          <div id="extNote" class="kpi-sub">—</div>
+        </div>
+      </section>
+
+      <!-- Verdict & Engagement -->
+      <section id="verdictCard" class="card hidden">
+        <div class="section-row">
+          <h3>表现诊断与深度互动体检</h3>
+          <span id="verdictPill" class="pill">—</span>
+        </div>
+        <div id="engagementMetrics" class="eng-grid"></div>
+        <ul id="insightsList" class="insights"></ul>
+      </section>
+
+      <!-- Toggles Bar -->
+      <section class="card control-strip">
+        <label class="switch-label">
+          <input type="checkbox" id="showStepsToggle" />
+          <span class="switch-ui"></span>
+          <strong>展示详细计算过程（Step 1–5 数学推导与贡献条形图）</strong>
+        </label>
+        <button type="button" id="toggleOverrideBtn" class="btn-secondary">展开参数微调 / What-If 模拟</button>
+      </section>
+
+      <!-- Override / Simulation Panel -->
+      <section id="overridePanel" class="card hidden">
+        <div class="section-row">
+          <h3>参数微调与假设模拟（改动后点击“按当前参数重算”，毫秒级本地计算）</h3>
+          <button type="button" id="recalcBtn" class="btn-primary btn-sm">按当前参数重算</button>
+        </div>
+        <div class="form-grid">
+          <label>平台
+            <select id="ovPlatform">
+              <option value="Bilibili">Bilibili (U=3.94亿)</option>
+              <option value="YouTube">YouTube (U=26.5亿)</option>
+              <option value="Douyin">抖音 (U=10.09亿 · 跨体裁参考)</option>
+              <option value="Xiaohongshu">小红书 (U=3.50亿 · 跨体裁参考)</option>
+              <option value="TikTok">TikTok (U=20.2亿 · 跨体裁参考)</option>
+            </select>
+          </label>
+          <label>所属赛道
+            <select id="ovTrack">
+              <option value="Gaming">游戏区 (Gaming)</option>
+              <option value="KnowledgeTech">泛知识科技 (Knowledge & Tech)</option>
+              <option value="Lifestyle">生活 Vlog (Lifestyle)</option>
+              <option value="Meme">二创鬼畜 Meme</option>
+              <option value="Niche">小众垂类 (Niche Craft)</option>
+            </select>
+          </label>
+          <label>粉丝 / 订阅数 (F)
+            <input id="ovFollowers" type="number" min="0" step="100" />
+          </label>
+          <label>视频时长（秒）
+            <input id="ovDuration" type="number" min="1" step="10" />
+          </label>
+          <label>账号资历（0–1 归一化）
+            <input id="ovTenure" type="number" min="0" max="1" step="0.05" />
+          </label>
+          <label>实际播放量（可选，用于对比）
+            <input id="ovActualViews" type="number" min="0" placeholder="留空仅做预测" />
+          </label>
+          <label class="span-2">
+            垂直纯正度 ρ：<strong id="ovPurityText">0.85</strong>（近 12 篇同赛道占比，弹性 α_ρ = 3.2384）
+            <input id="ovPurity" type="range" min="0.05" max="1.0" step="0.01" value="0.85" />
+          </label>
+        </div>
+        <div class="checkbox-row">
+          <label><input id="ovPositive" type="checkbox" /> 制作包装达标 / 已过冷启动门槛 (isPositiveTier)</label>
+          <label><input id="ovViral" type="checkbox" /> 触发出圈门控 (V=1 · 叠加饱和池参考)</label>
+          <label><input id="ovCollab" type="checkbox" /> 联合投稿 / 跨 IP 导流 (C_collab ≈ 4.8×)</label>
+        </div>
+      </section>
+
+      <!-- Step-by-step Calculation Process -->
+      <section id="stepsPanel" class="card hidden">
+        <h3>M3b 公式详细计算过程</h3>
+        <div class="formula-box">
+          <div class="formula-plain">ln(Views / U_p) = 固定效应截距 + 0.8200·ln(F+10) − 0.5487·ln(Tenure+0.1) + 3.2384·ln(ρ+0.1) + 1.9274·isPos + 0.1005·ln(Dur+1) + 1.0659·V</div>
+        </div>
+        <div id="contribChart" class="contrib-chart"></div>
+        <div id="stepsList" class="steps-list"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>核心参数来自实证论文：N = 360 核心样本 + 9 条中国BOY自然实验（R² = 0.9307，Group CV R² = 0.8988）</span>
+      <span>数据仅供研究分析与趋势参考，未绕过任何平台登录或风控机制。</span>
+    </footer>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
